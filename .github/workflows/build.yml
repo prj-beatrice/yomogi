@@ -1,0 +1,149 @@
+name: Build Python packages
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish this tag to TestPyPI and then PyPI
+        type: boolean
+        default: false
+  push:
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  kernels:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check numeric candidates and SIMD kernels
+        run: |
+          check() {
+            local test=$1
+            shift
+            clang++ -std=c++20 -O2 -Icpp "$@" "tests/test_$test.cpp" -o "$RUNNER_TEMP/test_$test"
+            "$RUNNER_TEMP/test_$test"
+          }
+          check_simd() {
+            check recurrent "$@"
+            check attention "$@"
+            check int8 "$@"
+          }
+          check_vnni() {
+            python3 cpp/kernels/generate_vnni.py "$RUNNER_TEMP/vnni.inc" "$1"
+            check_simd "-DYOMOGI_$2" -march=native -I"$RUNNER_TEMP"
+          }
+          check numeric -fbracket-depth=1024 -Ithird_party cpp/numeric/patterns.cpp
+          if [[ $(uname -m) == aarch64 ]]; then
+            check_simd -DYOMOGI_NEON -march=armv8-a
+            if grep -qw asimddp /proc/cpuinfo; then
+              check_simd -DYOMOGI_NEON -march=armv8-a+dotprod
+              if grep -qw i8mm /proc/cpuinfo; then
+                check recurrent -DYOMOGI_NEON -DYOMOGI_I8MM -march=armv8-a+dotprod+i8mm
+              fi
+            fi
+          else
+            check_simd -DYOMOGI_AVX2 -mavx2 -mfma
+            if grep -qw avx_vnni /proc/cpuinfo; then check_vnni vex AVXVNNI; fi
+            if grep -qw avx512_vnni /proc/cpuinfo; then check_vnni evex AVX512; fi
+          fi
+
+  sdist:
+    runs-on: ubuntu-24.04
+    outputs:
+      filename: ${{ steps.source.outputs.filename }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - id: source
+        run: |
+          uv build --sdist
+          echo "filename=$(basename dist/*.tar.gz)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sdist
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  wheels:
+    needs: sdist
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15-intel, macos-15, windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sdist
+      # Use the compiler's redistributable, not an older DLL from a JDK on PATH.
+      - name: Select the Windows compiler and runtime for the wheel
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products '*' -property installationPath
+          # The standalone LLVM on the x64 image is too old for the installed MSVC STL.
+          if ($env:RUNNER_ARCH -eq 'X64') {
+            $llvm = "$vs/VC/Tools/Llvm/x64/bin"
+            & "$llvm/clang-cl.exe" --version
+            $llvm >> $env:GITHUB_PATH
+          }
+          $dll = Get-ChildItem "$vs/VC/Redist/MSVC/*/$env:RUNNER_ARCH/Microsoft.VC*.CRT/msvcp140.dll" |
+            Sort-Object { [version]$_.Directory.Parent.Parent.Name } -Descending | Select-Object -First 1
+          if (!$dll) { throw "Visual C++ redistributable not found for $env:RUNNER_ARCH" }
+          $dll.DirectoryName >> $env:GITHUB_PATH
+      - uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93 # v4.4.0
+        with:
+          package: ${{ needs.sdist.outputs.filename }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wheels-${{ matrix.os }}
+          path: wheelhouse/*-abi3-*.whl
+          if-no-files-found: error
+
+  testpypi:
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.publish &&
+      github.repository == 'prj-beatrice/yomogi' &&
+      github.event.repository.visibility == 'public' &&
+      startsWith(github.ref, 'refs/tags/v')
+    needs: [kernels, sdist, wheels]
+    runs-on: ubuntu-24.04
+    environment: testpypi
+    permissions:
+      id-token: write
+    steps:
+      - name: Check that the tag matches the package version
+        env:
+          SDIST: ${{ needs.sdist.outputs.filename }}
+        run: test "$SDIST" = "yomogi-${GITHUB_REF_NAME#v}.tar.gz"
+      - &download-packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          repository-url: https://test.pypi.org/legacy/
+
+  # Configure required reviewers on the pypi environment before the first release.
+  pypi:
+    needs: testpypi
+    runs-on: ubuntu-24.04
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - *download-packages
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

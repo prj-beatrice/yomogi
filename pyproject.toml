@@ -1,0 +1,46 @@
+[build-system]
+requires = ["scikit-build-core>=0.11.2", "nanobind>=2.4"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "yomogi"
+version = "2.0.0"
+description = "Japanese text to katakana with optional segment-level pronunciation"
+readme = "README.md"
+requires-python = ">=3.12"
+# The sdist and platform wheels bundle different third-party code.
+license-files = ["LICENSE", "third_party/licenses/*.txt"]
+authors = [{ name = "Project Beatrice" }]
+classifiers = [
+    "Natural Language :: Japanese",
+    "Programming Language :: C++",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Typing :: Typed",
+]
+dependencies = []
+
+[tool.scikit-build]
+wheel.py-api = "cp312"
+wheel.packages = ["src/yomogi"]
+sdist.include = ["cpp/**", "third_party/**", "tests/*.py", "CMakeLists.txt"]
+sdist.exclude = [".github/**", "**/__pycache__/**", "**/*.so", "**/*.pyd", "**/*.pyc", "**/*.yomogi", "**/*.yomogi.gz", ".cache/**", ".venv/**"]
+
+[tool.cibuildwheel]
+skip = ["cp*t-*", "*-musllinux_*"]
+archs = ["native"]
+test-requires = ["pytest>=8"]
+test-command = "python -m pytest -q {project}/tests/test_api.py {project}/tests/test_cache.py"
+
+[tool.cibuildwheel.linux]
+before-all = "dnf install -y 'clang-22.*'"
+environment = { CXX = "clang++" }
+
+[tool.cibuildwheel.windows]
+environment = { CMAKE_GENERATOR = "Ninja", CXX = "clang-cl" }
+
+[tool.cibuildwheel.macos]
+environment = { MACOSX_DEPLOYMENT_TARGET = "11.0" }
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff"]

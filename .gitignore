@@ -1,0 +1,14 @@
+.venv/
+.cache/
+*.egg-info/
+__pycache__/
+*.pyc
+*.so
+*.pyd
+*.yomogi
+*.yomogi.gz
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+wheelhouse/

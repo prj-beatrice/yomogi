@@ -1,0 +1,25 @@
+Microsoft Visual C++ v14 Runtime
+Copyright Microsoft Corporation. All rights reserved.
+
+This notice applies only to Windows wheels that include msvcp140.dll.
+The DLL may have a hash in its filename. Yomogi's MIT license does not
+cover this DLL.
+
+Use
+By using the runtime you accept Microsoft's license terms. If you do not
+agree to them, do not use the runtime.
+https://visualstudio.microsoft.com/vs2026-ga-visualcpp-v14-redist-runtime/
+
+Redistribution
+The runtime's end-user license alone does not grant redistribution rights.
+When redistributing the DLL as part of Yomogi, keep it unmodified, preserve
+Microsoft's notices, and require downstream distributors and external end
+users to agree to terms that protect the DLL at least as much as the
+applicable Visual Studio license terms. Do not distribute the DLL on its own
+under Yomogi's license.
+
+See "Distributable Code" in the applicable Visual Studio license and the
+list of redistributable files for the full conditions and restrictions:
+https://visualstudio.microsoft.com/vs2026-ga-community/
+https://visualstudio.microsoft.com/vs2026-ga-pro-enterprise/
+https://learn.microsoft.com/en-us/visualstudio/releases/2026/redistribution
