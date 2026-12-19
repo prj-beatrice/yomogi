@@ -1,13 +1,13 @@
 # Yomogi
 
-日本語の読みを推定する Python ライブラリです。
+日本語の文章の読みを推定する Python ライブラリです。
 
 ## インストール
 
 CPython 3.12 以降に対応しています。x86-64 では AVX2 と FMA が必要です。
 
 ```sh
-python -m pip install yomogi
+pip install yomogi
 ```
 
 ## 使い方

@@ -5,7 +5,7 @@ build-backend = "scikit_build_core.build"
 [project]
 name = "yomogi"
 version = "2.0.0"
-description = "Japanese text to katakana with optional segment-level pronunciation"
+description = "Reading prediction for Japanese text"
 readme = "README.md"
 requires-python = ">=3.12"
 # The sdist and platform wheels bundle different third-party code.
