@@ -1,5 +1,16 @@
-import createYomogi from "./yomogi.mjs";
 import models from "./models.js";
+
+async function createYomogi() {
+  // Validate the three relaxed SIMD instructions used by the fast build.
+  const relaxed = WebAssembly.validate(Uint8Array.of(
+    0, 97, 115, 109, 1, 0, 0, 0, 1, 6, 1, 96, 1, 123, 1, 123, // (v128) -> v128
+    3, 2, 1, 0, 10, 27, 1, 25, 0,
+    32, 0, 32, 0, 32, 0, 32, 0, 32, 0, 32, 0, 32, 0, // local.get 0 × 7
+    253, 147, 2, 253, 133, 2, 253, 134, 2, 11, // dot-add, madd, nmadd, end
+  ));
+  const {default: create} = await import(relaxed ? "./yomogi.mjs" : "./yomogi-simd.mjs");
+  return create();
+}
 
 async function loadModel(version) {
   const {size, hash} = models[version];

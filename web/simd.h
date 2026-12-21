@@ -2,10 +2,18 @@
 // Supply the missing FMA intrinsics and unaligned pointer overloads.
 #include <immintrin.h>
 inline __m256 _mm256_fmadd_ps(__m256 a, __m256 b, __m256 c) {
+#ifdef __wasm_relaxed_simd__
     return {wasm_f32x4_relaxed_madd(a.v0, b.v0, c.v0), wasm_f32x4_relaxed_madd(a.v1, b.v1, c.v1)};
+#else
+    return _mm256_add_ps(_mm256_mul_ps(a, b), c);
+#endif
 }
 inline __m256 _mm256_fnmadd_ps(__m256 a, __m256 b, __m256 c) {
+#ifdef __wasm_relaxed_simd__
     return {wasm_f32x4_relaxed_nmadd(a.v0, b.v0, c.v0), wasm_f32x4_relaxed_nmadd(a.v1, b.v1, c.v1)};
+#else
+    return _mm256_sub_ps(c, _mm256_mul_ps(a, b));
+#endif
 }
 inline __m256i _mm256_loadu_si256(const __m256i *p) {
     return _mm256_loadu_si256(reinterpret_cast<const __m256i_u *>(p));

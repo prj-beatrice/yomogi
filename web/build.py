@@ -74,13 +74,18 @@ def build(site: Path) -> None:
                 file=out,
             )
 
+    build_wasm(site / "yomogi.mjs", "-mrelaxed-simd")
+    build_wasm(site / "yomogi-simd.mjs")
+
+
+def build_wasm(target: Path, *flags: str) -> None:
     subprocess.run(
         [
             compiler,
             "-std=c++20",
             "-O3",
             "-msimd128",
-            "-mrelaxed-simd",
+            *flags,
             "-mavx2",
             "-DYOMOGI_BACKEND=avx2",
             "-DYOMOGI_AVX2",
@@ -99,7 +104,7 @@ def build(site: Path) -> None:
             "cpp/engine.cpp",
             "cpp/numeric/patterns.cpp",
             "-o",
-            str(site / "yomogi.mjs"),
+            str(target),
         ],
         cwd=root,
         check=True,

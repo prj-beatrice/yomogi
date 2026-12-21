@@ -1,7 +1,8 @@
 # Yomogi ブラウザデモ
 
 通常版と ModernBERT 版をブラウザ内の Web Worker で実行します。
-WebAssembly Relaxed SIMD、WebAssembly 例外処理、DecompressionStream、Web Crypto、Intl.Segmenter が必要です。
+WebAssembly SIMD、WebAssembly 例外処理、DecompressionStream、Web Crypto、Intl.Segmenter が必要です。
+Relaxed SIMD の積和命令に対応するブラウザでは、高速版を自動で選択します。
 ローカルでは localhost または 127.0.0.1 を使ってください。
 
 ## 手元で試す

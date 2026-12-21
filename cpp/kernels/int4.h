@@ -279,7 +279,7 @@ inline void int4_dot(const int8_t *w, const uint8_t *q, size_t cols, const float
         }
     };
 #ifdef __wasm__
-    // Relaxed SIMD accumulates four byte products directly into each int32 lane.
+    // Accumulate each group of four byte products into an int32 lane.
     for (size_t j = 0; j < cols; j += 4)
         step(j, acc);
 #else

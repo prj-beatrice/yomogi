@@ -31,10 +31,17 @@ using FloatVec = float32x4_t;
 #else
 using FloatVec = __m256;
 inline __m256i dpbusd(__m256i acc, __m256i u, __m256i s) {
-#if defined(__wasm__)
+#if defined(__wasm_relaxed_simd__)
     // The unsigned operand must fit in seven bits for the Wasm dot product.
     return {wasm_i32x4_relaxed_dot_i8x16_i7x16_add(s.v0, u.v0, acc.v0),
             wasm_i32x4_relaxed_dot_i8x16_i7x16_add(s.v1, u.v1, acc.v1)};
+#elif defined(__wasm__)
+    // Split even and odd bytes so each i16 dot adds two of the four products.
+    const auto even = _mm256_and_si256(u, _mm256_set1_epi16(255));
+    const auto odd = _mm256_srli_epi16(u, 8);
+    auto lo = _mm256_madd_epi16(even, _mm256_srai_epi16(_mm256_slli_epi16(s, 8), 8));
+    auto hi = _mm256_madd_epi16(odd, _mm256_srai_epi16(s, 8));
+    return _mm256_add_epi32(acc, _mm256_add_epi32(lo, hi));
 #elif defined(YOMOGI_AVXVNNI)
     return _mm256_dpbusd_avx_epi32(acc, u, s);
 #elif defined(YOMOGI_AVX512)
