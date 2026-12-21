@@ -1,7 +1,5 @@
-"""Build a standalone static site from a local checkout of yomogi-models."""
+"""Build the browser demo using model metadata and licenses from yomogi-models."""
 
-import gzip
-import hashlib
 import json
 import runpy
 import shutil
@@ -36,19 +34,20 @@ def build(site: Path) -> None:
     }
     for version, (size, digest) in spec["_MODELS"].items():
         source = models / version
-        with gzip.open(source / "model.yomogi.gz") as f:
-            actual = hashlib.file_digest(f, "sha256").hexdigest()
-            if actual != digest or f.tell() != size:
-                raise ValueError(f"Unexpected model for {version}")
-        target = site / version
-        target.mkdir()
-        # Keep gzip as an opaque payload even on hosts that infer Content-Encoding.
-        shutil.copyfile(source / "model.yomogi.gz", target / "model.bin")
+        model_path = f"{version}/model.yomogi.gz"
+        # The Git blob is the LFS pointer, even if the model is checked out.
+        pointer = subprocess.check_output(
+            ["git", "show", f"HEAD:{model_path}"], cwd=models, text=True
+        )
+        metadata = dict(line.split(" ", 1) for line in pointer.splitlines())
         manifest[version] = {
+            "url": f"{spec['_BASE_URL']}/{model_path}",
             "size": size,
             "hash": digest,
-            "mb": round((target / "model.bin").stat().st_size / 1_000_000),
+            "mb": round(int(metadata["size"]) / 1_000_000),
         }
+        target = site / version
+        target.mkdir()
         for name in ("LICENSE", "README.md"):
             shutil.copyfile(source / name, target / name)
         shutil.copytree(source / "licenses", target / "licenses")
@@ -111,7 +110,7 @@ def build_wasm(target: Path, *flags: str) -> None:
     )
 
 
-# Do not mix old and new assets if compilation or model validation fails.
+# Do not mix old and new assets if the build fails.
 output = root / "build/site"
 output.parent.mkdir(exist_ok=True)
 with TemporaryDirectory(dir=output.parent) as tmp:

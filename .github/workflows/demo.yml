@@ -26,7 +26,7 @@ jobs:
           enable-cache: false
       - name: Build demo
         run: |
-          git clone --depth 1 https://huggingface.co/prj-beatrice/yomogi-models models
+          GIT_LFS_SKIP_SMUDGE=1 git clone --depth 1 https://huggingface.co/prj-beatrice/yomogi-models models
           ./emsdk/emsdk install 4.0.23
           ./emsdk/emsdk activate 4.0.23
           source emsdk/emsdk_env.sh

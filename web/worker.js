@@ -13,8 +13,8 @@ async function createYomogi() {
 }
 
 async function loadModel(version) {
-  const {size, hash} = models[version];
-  const response = await fetch(`./${version}/model.bin`);
+  const {url, size, hash} = models[version];
+  const response = await fetch(url);
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const stream = response.body.pipeThrough(new DecompressionStream("gzip"));
   const bytes = await new Response(stream).arrayBuffer();
