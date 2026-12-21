@@ -35,12 +35,7 @@ template <bool Signed> inline int quantize_rows(const auto &load, size_t size, u
         bytes = _mm256_max_epi8(bytes, _mm256_set1_epi8(char(-127)));
         if constexpr (Signed) {
             // Sum signed bytes before packing the output.
-#if defined(YOMOGI_AVXVNNI) || defined(YOMOGI_AVX512)
             sum = dpbusd(sum, _mm256_set1_epi8(1), bytes);
-#else
-            auto pairs = _mm256_maddubs_epi16(_mm256_set1_epi8(1), bytes);
-            sum = _mm256_add_epi32(sum, _mm256_madd_epi16(pairs, _mm256_set1_epi16(1)));
-#endif
         }
         bytes = _mm256_permutevar8x32_epi32(bytes, _mm256_setr_epi32(0, 4, 1, 5, 2, 6, 3, 7));
         if constexpr (!Signed && w8::unsigned_lhs)

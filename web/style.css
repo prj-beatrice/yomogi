@@ -1,0 +1,77 @@
+:root {
+  color-scheme: light dark;
+  --ink: light-dark(#202824, #e5ede8);
+  --soft: light-dark(#59655f, #acb9b1);
+  --leaf: light-dark(#116843, #86d8ab);
+  --tint: light-dark(#e6f3eb, #243f31);
+  --line: light-dark(#c3cdc6, #525f56);
+  --paper: light-dark(#fff, #171c19);
+}
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.6 system-ui, sans-serif;
+  width: min(45rem, 100% - 40px);
+  margin: clamp(24px, 8vw, 80px) auto;
+}
+header, header label, footer {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+header { justify-content: space-between; margin-bottom: 24px; }
+h1 { margin: 0; font: bold 28px Georgia, serif; color: var(--leaf); }
+label, footer, #status { color: var(--soft); font-size: 14px; }
+header label { gap: 8px; }
+select, textarea {
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  padding: 0;
+  border: none;
+}
+select { cursor: pointer; color: var(--ink); background: var(--paper); min-height: 36px; }
+textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 88px;
+  padding: 14px 16px;
+  font-size: 18px;
+  line-height: 1.7;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  resize: vertical;
+  caret-color: var(--leaf);
+}
+textarea::placeholder { color: var(--soft); }
+:focus-visible { outline: 2px solid var(--leaf); outline-offset: 2px; }
+textarea:focus { border-color: var(--leaf); outline: none; }
+::selection { background: var(--tint); color: var(--ink); }
+p { margin: 0; overflow-wrap: anywhere; }
+#status:not(:empty) { margin-top: 16px; }
+section { margin-top: 28px; }
+#segments { white-space: pre-wrap; font-size: 24px; line-height: 2.2; }
+#segments ruby { ruby-align: center; }
+#segments rt { color: var(--leaf); font: 500 13px/1.25 system-ui, sans-serif; }
+#reading { margin-top: 16px; white-space: pre-wrap; line-height: 1.9; }
+#reading:empty::before { content: "無音"; color: var(--soft); }
+footer {
+  justify-content: flex-end;
+  margin-top: 36px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+a { color: inherit; text-underline-offset: 3px; }
+@media (hover: hover) {
+  a:hover { color: var(--leaf); text-decoration: underline; }
+}
+@media (pointer: coarse) {
+  select { min-height: 44px; }
+}
+@media (max-width: 480px) {
+  header { margin-bottom: 16px; }
+  #segments { font-size: 21px; }
+  #segments rt { font-size: 12px; }
+}

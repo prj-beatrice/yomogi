@@ -32,10 +32,13 @@ using Acc = __m256i;
 inline Acc load(const void *p) { return _mm256_loadu_si256(static_cast<const Acc *>(p)); }
 inline Acc broadcast(int32_t word) { return _mm256_set1_epi32(word); }
 inline Acc dot(Acc acc, Acc a, Acc b) {
-#ifdef YOMOGI_AVX2
+#ifdef __wasm__
+    // abs(a) is zero for a == 0, so only the negative lanes need a sign change.
+    auto neg = _mm256_cmpgt_epi8(_mm256_setzero_si256(), a);
+    return dpbusd(acc, _mm256_abs_epi8(a), _mm256_sub_epi8(_mm256_xor_si256(b, neg), neg));
+#elif defined(YOMOGI_AVX2)
     // Both operands are in [-127,127]. Sign transfer keeps each pair sum in int16.
-    auto pairs = _mm256_maddubs_epi16(_mm256_abs_epi8(a), _mm256_sign_epi8(b, a));
-    return _mm256_add_epi32(acc, _mm256_madd_epi16(pairs, _mm256_set1_epi16(1)));
+    return dpbusd(acc, _mm256_abs_epi8(a), _mm256_sign_epi8(b, a));
 #else
     return dpbusd(acc, a, b);
 #endif

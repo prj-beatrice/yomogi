@@ -30,15 +30,21 @@ inline int32x4_t dot_bytes(int32x4_t acc, int8x16_t a, int8x16_t b) {
 using FloatVec = float32x4_t;
 #else
 using FloatVec = __m256;
-#if defined(YOMOGI_AVXVNNI) || defined(YOMOGI_AVX512)
 inline __m256i dpbusd(__m256i acc, __m256i u, __m256i s) {
-#ifdef YOMOGI_AVXVNNI
+#if defined(__wasm__)
+    // The unsigned operand must fit in seven bits for the Wasm dot product.
+    return {wasm_i32x4_relaxed_dot_i8x16_i7x16_add(s.v0, u.v0, acc.v0),
+            wasm_i32x4_relaxed_dot_i8x16_i7x16_add(s.v1, u.v1, acc.v1)};
+#elif defined(YOMOGI_AVXVNNI)
     return _mm256_dpbusd_avx_epi32(acc, u, s);
-#else
+#elif defined(YOMOGI_AVX512)
     return _mm256_dpbusd_epi32(acc, u, s);
+#else
+    // AVX2 callers keep u <= 127 so each pair sum fits in int16.
+    auto pairs = _mm256_maddubs_epi16(u, s);
+    return _mm256_add_epi32(acc, _mm256_madd_epi16(pairs, _mm256_set1_epi16(1)));
 #endif
 }
-#endif
 #endif
 inline constexpr size_t float_lanes = sizeof(FloatVec) / sizeof(float);
 

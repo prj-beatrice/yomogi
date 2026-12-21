@@ -1,0 +1,49 @@
+name: Deploy browser demo
+on:
+  push:
+    branches: [wasm-demo]
+
+concurrency: pages
+
+jobs:
+  build:
+    if: github.repository == 'prj-beatrice/yomogi'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: emscripten-core/emsdk
+          ref: c0bb220cb6e6f4e0fabb6f6db9efd53390ef5e56 # 4.0.23
+          path: emsdk
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Build demo
+        run: |
+          git clone --depth 1 https://huggingface.co/prj-beatrice/yomogi-models models
+          ./emsdk/emsdk install 4.0.23
+          ./emsdk/emsdk activate 4.0.23
+          source emsdk/emsdk_env.sh
+          uv run --no-project --python 3.12 python web/build.py models
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: build/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

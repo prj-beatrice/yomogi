@@ -15,7 +15,9 @@
 namespace YOMOGI_BACKEND {
 // Each packed byte holds two weights, biased by 8. The recurrent matrix
 // is reused at every step. AVX2 can expand it at load time if it fits in L2.
-#ifdef YOMOGI_AVX2
+#if defined(__wasm__)
+inline constexpr bool expand_recurrent = true;
+#elif defined(YOMOGI_AVX2)
 extern const bool expand_recurrent;
 #else
 inline constexpr bool expand_recurrent = false;
@@ -34,7 +36,13 @@ inline constexpr size_t input_rows = 16, input_batch = 5;
 #endif
 inline constexpr size_t recurrent_rows = 64, pack_width = 16;
 #elif defined(YOMOGI_AVX2)
-inline constexpr size_t input_rows = 16, recurrent_rows = 32, pack_width = 32, input_batch = 3;
+inline constexpr size_t input_rows = 16, recurrent_rows = 32, pack_width = 32;
+#ifdef __wasm__
+// Each 256-bit accumulator takes two Wasm SIMD registers.
+inline constexpr size_t input_batch = 2;
+#else
+inline constexpr size_t input_batch = 3;
+#endif
 #else
 inline constexpr size_t input_rows = 32, recurrent_rows = 96, pack_width = 32;
 #endif
@@ -235,12 +243,46 @@ inline void unpack_pair(__m256i packed, __m256i *dst) {
 template <size_t Batch, size_t Rows, bool Add, bool Expanded = false>
 inline void int4_dot(const int8_t *w, const uint8_t *q, size_t cols, const float *ws,
                      const Int4GroupInput *sx, const float *bias, size_t column_offset = 0) {
-    static_assert(Rows % 16 == 0);
+    static_assert(Rows % 16 == 0 || (Expanded && Rows == 8));
     constexpr size_t blocks = Rows / 8;
     __m256i acc[Batch][blocks];
     for (size_t b = 0; b < Batch; ++b)
         for (auto &v : acc[b])
             v = _mm256_set1_epi32(sx[b].correction);
+
+    auto step = [&](size_t j, auto &sums) {
+        __m256i codes[blocks];
+        if constexpr (Expanded) {
+            std::memcpy(codes, w + j * Rows, sizeof(codes));
+        } else {
+            auto p = reinterpret_cast<const __m256i *>(w + j * Rows / 2);
+            for (size_t i = 0; i < blocks; i += 2)
+                unpack_pair(_mm256_load_si256(p + i / 2), codes + i);
+        }
+        for (size_t b = 0; b < Batch; ++b) {
+            int32_t word;
+            std::memcpy(&word, q + b * cols + j, 4);
+            auto x = _mm256_set1_epi32(word);
+            for (size_t i = 0; i < blocks; ++i) {
+#ifdef __wasm__
+                sums[b][i] = dpbusd(sums[b][i], codes[i], x);
+#else
+                auto pairs = _mm256_maddubs_epi16(codes[i], x);
+                sums[b][i] = _mm256_add_epi16(sums[b][i], pairs);
+#if defined(__GNUC__) && !defined(__clang__)
+                // Keep the running sum in a register. GCC otherwise reassociates
+                // the unrolled additions and spills the independent products.
+                asm("" : "+x"(sums[b][i]));
+#endif
+#endif
+            }
+        }
+    };
+#ifdef __wasm__
+    // Relaxed SIMD accumulates four byte products directly into each int32 lane.
+    for (size_t j = 0; j < cols; j += 4)
+        step(j, acc);
+#else
     // Each 16-bit lane sums at most 16 products. Even for a signed
     // byte of -128 the magnitude is bounded by 16 * 15 * 128 = 30720.
     constexpr size_t chunk = 32;
@@ -248,36 +290,14 @@ inline void int4_dot(const int8_t *w, const uint8_t *q, size_t cols, const float
     for (size_t g = 0; g < cols; g += chunk) {
         __m256i partial[Batch][blocks]{};
 #pragma GCC unroll 8
-        for (size_t t = 0; t < chunk; t += 4) {
-            size_t j = g + t;
-            __m256i codes[blocks];
-            if constexpr (Expanded) {
-                std::memcpy(codes, w + j * Rows, sizeof(codes));
-            } else {
-                auto p = reinterpret_cast<const __m256i *>(w + j * Rows / 2);
-                for (size_t i = 0; i < blocks; i += 2)
-                    unpack_pair(_mm256_load_si256(p + i / 2), codes + i);
-            }
-            for (size_t b = 0; b < Batch; ++b) {
-                int32_t word;
-                std::memcpy(&word, q + b * cols + j, 4);
-                auto x = _mm256_set1_epi32(word);
-                for (size_t i = 0; i < blocks; ++i) {
-                    auto pairs = _mm256_maddubs_epi16(codes[i], x);
-                    partial[b][i] = _mm256_add_epi16(partial[b][i], pairs);
-#if defined(__GNUC__) && !defined(__clang__)
-                    // Keep the running sum in a register. GCC otherwise reassociates
-                    // the unrolled additions and spills the independent products.
-                    asm("" : "+x"(partial[b][i]));
-#endif
-                }
-            }
-        }
+        for (size_t t = 0; t < chunk; t += 4)
+            step(g + t, partial);
         for (size_t b = 0; b < Batch; ++b)
             for (size_t i = 0; i < blocks; ++i)
                 acc[b][i] =
                     _mm256_add_epi32(acc[b][i], _mm256_madd_epi16(partial[b][i], _mm256_set1_epi16(1)));
     }
+#endif
     for (size_t b = 0; b < Batch; ++b)
         for (size_t i = 0; i < blocks; ++i) {
             size_t row = 8 * i;
@@ -316,14 +336,35 @@ inline void project_expanded(const Int4Weights<false> &weights, size_t n, const 
     for (size_t c = 0; c < n; c += input_rows) {
         auto src = reinterpret_cast<const __m256i *>(weights.data() + c * k / 2);
         auto dst = reinterpret_cast<__m256i *>(buffer);
+#ifdef __wasm__
+        // Split the panel so five positions share eight outputs at a time.
+        constexpr size_t tile = 8, batch = 5;
+        for (size_t j = 0; j < k / 4; ++j) {
+            __m256i codes[2];
+            unpack_pair(_mm256_load_si256(src + j), codes);
+            dst[j] = codes[0];
+            dst[j + k / 4] = codes[1];
+        }
+#else
+        constexpr size_t batch = 2;
         for (size_t j = 0; j < k / 4; ++j)
             unpack_pair(_mm256_load_si256(src + j), dst + 2 * j);
-        input_blocks<2>(m, [&]<size_t Batch>(size_t t) {
+#endif
+        input_blocks<batch>(m, [&]<size_t Batch>(size_t t) {
             Int4GroupInput sx[Batch];
             for (size_t b = 0; b < Batch; ++b)
                 sx[b] = row(t + b);
+#ifdef __wasm__
+            for (size_t i = 0; i < input_rows; i += tile) {
+                const size_t pos = c + i;
+                int4_dot<Batch, tile, false, true>(buffer + i * k, q + t * k, k,
+                                                   weights.scales.data() + pos, sx,
+                                                   bias ? bias + pos : zero, pos * sizeof(float));
+            }
+#else
             int4_dot<Batch, input_rows, false, true>(buffer, q + t * k, k, weights.scales.data() + c, sx,
                                                      bias ? bias + c : zero, c * sizeof(float));
+#endif
         });
     }
 }

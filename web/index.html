@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Yomogi · 日本語の読み推定</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Yomogi</h1>
+    <label>モデル <select id="model"></select></label>
+  </header>
+  <main>
+    <textarea id="input" rows="3" aria-label="日本語の文章" placeholder="日本語の文章を入力" spellcheck="false" autocomplete="off">Yomogiは、日本語の文章の読みを推定するPythonライブラリです。</textarea>
+    <p id="status" role="status"></p>
+    <noscript>JavaScript を有効にしてください。</noscript>
+    <section aria-label="推定結果" hidden>
+      <p id="segments"></p>
+      <p id="reading" aria-live="polite"></p>
+    </section>
+  </main>
+  <footer>
+    <a href="https://github.com/prj-beatrice/yomogi">GitHub</a>
+    <a href="./licenses.txt">ライセンス</a>
+  </footer>
+</body>
+</html>

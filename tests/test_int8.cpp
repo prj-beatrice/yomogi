@@ -45,10 +45,18 @@ int main() {
                 int sum = 0;
                 for (size_t i = 0; i < k; ++i)
                     sum += int8_t(input[t * k + i]) * int8_t(weights[j * k + i]);
-                float expected = std::fma(float(sum), scale, bias[j]);
-                assert(gates[t * n + j] == expected);
+                auto check = [&](float result) {
+#ifdef __wasm__
+                    // Relaxed SIMD also permits rounding the product before adding the bias.
+                    volatile float product = float(sum) * scale;
+                    if (result == product + bias[j])
+                        return;
+#endif
+                    assert(result == std::fma(float(sum), scale, bias[j]));
+                };
+                check(gates[t * n + j]);
                 if (j < 32)
-                    assert(projected[t * 32 + j] == expected);
+                    check(projected[t * 32 + j]);
             }
     }
 }

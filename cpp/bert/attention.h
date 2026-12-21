@@ -33,8 +33,14 @@ struct Int8Attention {
 #if defined(YOMOGI_AVXVNNI) || defined(YOMOGI_AVX512)
         return w8::dot(acc, w8::broadcast(word), value);
 #else
-        auto lo = w8::dot(acc, w8::broadcast(word & 0x7f7f7f7f), value);
-        auto hi = w8::dot(w8::Acc{}, w8::broadcast((word >> 7) & 0x01010101), value);
+#ifdef YOMOGI_NEON
+        using w8::dot;
+#else
+        // Both parts fit in seven unsigned bits on AVX2 and Wasm.
+        constexpr auto dot = dpbusd;
+#endif
+        auto lo = dot(acc, w8::broadcast(word & 0x7f7f7f7f), value);
+        auto hi = dot(w8::Acc{}, w8::broadcast((word >> 7) & 0x01010101), value);
 #ifdef YOMOGI_NEON
         return vaddq_s32(lo, vshlq_n_s32(hi, 7));
 #else
